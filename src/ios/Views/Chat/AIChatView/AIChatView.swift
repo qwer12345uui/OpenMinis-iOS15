@@ -1473,7 +1473,6 @@ struct AIChatView: View {
                     let totalStr = String(format: "%.1f", totalElapsed)
                     let mountStr = String(format: "%.1f", mountElapsed)
                     let msgCount = vm.messages.count
-                    let logSid = sessionId ?? "nil"
                     minisLogger.info("[SessionLoad] \(logSid) — REUSE: \(totalStr)ms [mount: \(mountStr) | msgs: \(msgCount)]")
                 }
             } else {
