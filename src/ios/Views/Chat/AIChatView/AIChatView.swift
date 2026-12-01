@@ -119,7 +119,8 @@ final class CachedViewModel: ObservableObject {
             let cSid = sessionId ?? "nil"
             let cVmId = cached.vmInstanceId
             let cIsNew = isNew
-            minisLogger.info("🔑DRAFT CachedViewModel.init sessionId=\(cSid) vm=\(cVmId) isNew=\(cIsNew)")
+            let m = String(format: "🔑DRAFT CachedViewModel.init sessionId=%@ vm=%@ isNew=%@", cSid, cVmId, String(describing: cIsNew))
+            minisLogger.info(m)
         } else if let parked = ViewModelCache.shared.takeParkedNewChat(groupId: initialGroupId) {
             // [OpenMinis#433] The new chat the user left with unsent text: pick
             // it up again, text, pasted-text buffer and attachments included.
@@ -752,7 +753,8 @@ struct AIChatView: View {
                     // chat.
                     let shortSid = vm.sessionId?.prefix(8) ?? "nil"
                     let msgCount = vm.messages.count
-                    minisLogger.warning("[SpinnerTrace] isLoadingSession → \(newValue) sid=\(shortSid) msgs=\(msgCount)")
+                    let m = String(format: "[SpinnerTrace] isLoadingSession → %@ sid=%@ msgs=%@", String(describing: newValue), shortSid, String(describing: msgCount))
+                    minisLogger.warning(m)
                 }
 
             // Full-screen kernel boot overlay
@@ -1264,61 +1266,7 @@ struct AIChatView: View {
         .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItems,
                       maxSelectionCount: 50, matching: .any(of: [.images, .videos]))
         .onChange(of: selectedPhotoItems) { (items: [PhotosPickerItem]) in
-            guard !items.isEmpty else { return }
-            // [T-ios-photo-pick-placeholder] 1) Insert a loading placeholder chip
-            // for every picked item RIGHT NOW (one main-actor batch update), so the
-            // user immediately sees how many they picked instead of watching photos
-            // trickle in one-by-one. 2) Load all of them CONCURRENTLY via a
-            // TaskGroup. 3) Resolve each placeholder in place as its bytes arrive
-            // (success → real thumbnail, failure → error chip). The send button is
-            // gated on `hasLoadingAttachments` until every item settles.
-            let kinds = items.map { item -> InputAttachment.Kind in
-                item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) ? .video : .image
-            }
-            let placeholderIDs = vm.addLoadingPlaceholders(kinds: kinds)
-
-            // Snapshot per-item metadata synchronously (PHAsset fetch + UTI) so the
-            // concurrent loaders don't touch SwiftUI state or PhotosUI mid-flight.
-            struct PickJob { let id: UUID; let item: PhotosPickerItem; let isVideo: Bool; let ext: String?; let date: Date? }
-            let jobs: [PickJob] = zip(placeholderIDs, items).map { pid, item in
-                let isVideo = item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) })
-                var assetDate: Date?
-                if let aid = item.itemIdentifier,
-                   let asset = PHAsset.fetchAssets(withLocalIdentifiers: [aid], options: nil).firstObject {
-                    assetDate = asset.creationDate
-                }
-                let ext = item.supportedContentTypes
-                    .first(where: { $0.conforms(to: .image) })?
-                    .preferredFilenameExtension
-                return PickJob(id: pid, item: item, isVideo: isVideo, ext: ext, date: assetDate)
-            }
-            selectedPhotoItems = []
-
-            Task {
-                await withTaskGroup(of: Void.self) { group in
-                    for job in jobs {
-                        group.addTask {
-                            if job.isVideo {
-                                if let videoURL = try? await job.item.loadTransferable(type: VideoFileTransferable.self) {
-                                    await MainActor.run {
-                                        vm.finalizeVideoPlaceholder(id: job.id, from: videoURL.url, originalDate: job.date)
-                                    }
-                                } else {
-                                    await MainActor.run { vm.markPlaceholderFailed(id: job.id) }
-                                }
-                            } else if let data = try? await job.item.loadTransferable(type: Data.self) {
-                                // Preserve original encoded bytes (PNG transparency,
-                                // HEIC, animated GIFs, EXIF) — written verbatim.
-                                await MainActor.run {
-                                    vm.finalizeImagePlaceholder(id: job.id, data: data, fileExtension: job.ext, originalDate: job.date)
-                                }
-                            } else {
-                                await MainActor.run { vm.markPlaceholderFailed(id: job.id) }
-                            }
-                        }
-                    }
-                }
-            }
+            handlePhotoSelection(items)
         }
         .fileImporter(
             isPresented: $showDocumentPicker,
@@ -1403,63 +1351,7 @@ struct AIChatView: View {
             pageLeaveLatch.markAppeared()
         }))
         .onDisappear {
-            isChatViewVisible = false
-            CrashBreadcrumbs.record("page.hide",
-                                    detail: "chat:" + CrashBreadcrumbs.hash8(vm.sessionId ?? vm.draftId ?? "draft"))
-            AlwaysOnController.shared.chatDisappeared(key: vm.sessionId ?? vm.draftId)
-            // [T-voice-inputbar-collapse-selfheal] The health probe must not
-            // outlive the view — its report would describe a composer that no
-            // longer exists.
-            inputBarHealthProbe?.cancel()
-            inputBarHealthProbe = nil
-            // [T-voice-send-lock] A send still waiting for recognition does
-            // not go out behind the user's back once they have left the page;
-            // the transcript stays, and they send it when they return.
-            voiceVM.abandonFinishForSend(.chatLeft)
-            if speechManager.state == .recording {
-                speechManager.stopRecording()
-            }
-            // [T-inputbar-keyboard-leaks-to-home] Cut the ONLY channel by which
-            // chat composer geometry can reach the HOME screen.
-            //
-            // `inputBarHeight` is per-view @State and only feeds the message
-            // list's bottom inset — it cannot touch home. What CAN is a stranded
-            // first responder: leaving the chat while the composer (or the voice
-            // transcript editor) still holds focus leaves the keyboard's inset
-            // reserved on the WINDOW, and SwiftUI's automatic keyboard avoidance
-            // applies that window-wide. The home screen's New/Search FAB row is a
-            // `.safeAreaInset(edge: .bottom)` (ContentView 1213/1326) with no
-            // `.ignoresSafeArea(.keyboard)` opt-out, so it reads that inflated
-            // bottom safe area and floats upward — the reported symptom. Same
-            // failure class as the offscreen-WebView phantom keyboard (8232308a)
-            // and the voice-editor stranded responder (4c530bf4); this closes the
-            // remaining door, the chat→home transition itself.
-            //
-            // Blanket-disabling keyboard avoidance on the home FAB row would be
-            // the wrong fix — its inline search field legitimately needs to rise
-            // with the keyboard. Releasing the responder at the source is correct
-            // and is a no-op when nothing is focused.
-            inputFocused = false
-            let keyWindow = UIApplication.shared.connectedScenes
-                .compactMap { $0 as? UIWindowScene }
-                .flatMap(\.windows)
-                .first(where: \.isKeyWindow)
-            if let keyWindow, keyWindow.endEditing(true) {
-                AppLogger(category: "InputBarLayout").info("chat onDisappear — released a lingering first responder (would have left a phantom keyboard inset on the window)")
-            }
-            // [OpenMinis#433] A new chat left with unsent text keeps it, like
-            // an existing session does: the next new chat for the same group
-            // resumes this VM. No-op once the chat has a session id. Runs after
-            // the voice cleanup above so a transcript kept there counts.
-            ViewModelCache.shared.parkNewChatIfUnsent(vm, groupId: initialGroupId)
-            // Capsule auto-shows whenever audio is loaded — no manual activation needed.
-            let vmId = vm.vmInstanceId
-            let sid = sessionId ?? "nil"
-            let did = draftId ?? "nil"
-            let vmSid = vm.sessionId ?? "nil"
-            let processing = vm.isProcessing
-            let msg = String(format: "🔑DRAFT AIChatView.onDisappear vm=%@ sessionId=%@ draftId=%@ vm.sessionId=%@ vm.isProcessing=%@", vmId, sid, did, vmSid, processing)
-            minisLogger.info(msg)
+            handleDisappear()
         }
         // [T-voice-bg-fg-gap] Structural immunity: while the voice panel is up
         // and the transcript editor is NOT open, there is no legitimate keyboard
@@ -1516,75 +1408,7 @@ struct AIChatView: View {
             return .finished
         }
         .onChange(of: vm.isProcessing) { (processing: Bool) in
-            if !processing {
-                // Reply reading is handled INCREMENTALLY during streaming (the
-                // SSE loop splits into sentences/titles + tool announcements and
-                // queues them as they arrive — see speakQueued/extractNewSentences).
-                // No whole-reply speak here; that would double-read everything.
-                // [T-keyboard-auto-pop default flip] Gate behind a Settings
-                // toggle. Default ON — most users want the composer ready
-                // for a follow-up immediately. `object(forKey:)` lets us
-                // distinguish "never toggled" (nil → use new ON default)
-                // from "explicitly set OFF" (NSNumber(false) → respect).
-                // Existing length-based skip is still applied so very long
-                // replies still don't trigger the auto-focus.
-                let autoFocusEnabled = (UserDefaults.standard.object(forKey: "chat.autoFocusAfterReply") as? Bool) ?? true
-                guard autoFocusEnabled else { return }
-                // [T-ios-retry-keyboard] Don't treat the end of a RETRIED turn
-                // as "a reply arrived".
-                //
-                // Trigger chain being cut: the user taps Retry on a failure from
-                // a while back -> retry() sets isProcessing=true -> the re-sent
-                // request fails fast (kernel down, no concurrency slot, or an
-                // immediate provider error) -> isProcessing flips back to false
-                // -> this observer fires. The edge is indistinguishable from a
-                // successful reply, and the delayed block's guards now all pass
-                // (the user IS looking at the chat, nothing is queued, and the
-                // errored message is short so the <600 length check succeeds) —
-                // so the keyboard rises seconds after a tap that only meant
-                // "try that again".
-                //
-                // Scoped to the turn's ORIGIN, not its outcome: auto-focus when
-                // a fresh send fails is existing, accepted behaviour and is
-                // deliberately left alone. Consumed (not just read) so it
-                // governs exactly one turn.
-                let wasRetry = vm.turnStartedByRetry
-                vm.turnStartedByRetry = false
-                guard !wasRetry else { return }
-                // [T-subagent-callback-no-keyboard] Nor the end of a turn the
-                // USER never started. A background sub agent reporting progress
-                // (or its final result) arrives as a silent programmatic prompt
-                // and drives a full parent turn, so this observer fired and
-                // raised the keyboard mid-read — repeatedly, once per report.
-                // Consumed like `wasRetry` so it governs exactly one turn.
-                let wasSilent = vm.turnWasSilentProgrammatic
-                vm.turnWasSilentProgrammatic = false
-                guard !wasSilent else { return }
-                if GCKeyboard.coalesced != nil {
-                    AppLogger(category: "ContextUsageHint").info("[AutoFocus] immediate (hardware keyboard) → inputFocused=true")
-                    inputFocused = true
-                } else {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                        guard !hasOverlayPresented, canRunDelayedComposerFocus("after-reply") else { return }
-                        guard !vm.isProcessing, vm.promptQueue.isEmpty else { return }
-                        // Re-check: a retry started during the 1.5s window would
-                        // otherwise be focused by this older timer.
-                        guard !vm.turnStartedByRetry else { return }
-                        // Likewise a sub agent callback that landed in the gap.
-                        guard !vm.isProcessing, !vm.turnWasSilentProgrammatic else { return }
-                        var lastAssistantLength = 0
-                        if let last = vm.messages.last, last.role == .assistant {
-                            var total = 0
-                            for block in last.blocks { total += block.content.count }
-                            lastAssistantLength = total
-                        }
-                        if lastAssistantLength < 600 {
-                            AppLogger(category: "ContextUsageHint").info("[AutoFocus] +1.5s → inputFocused=true (lastAssistantLength=\(lastAssistantLength))")
-                            inputFocused = true
-                        }
-                    }
-                }
-            }
+            handleProcessingChange(processing)
         }
         // [T-ios-retry-hide-when-processing] Inject the view model so deep
         // descendants (e.g. ToolCapsuleView's long-press menu) can react to
