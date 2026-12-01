@@ -97,8 +97,8 @@ struct MacOS27OpaqueNavigationBar<S: ShapeStyle>: ViewModifier {
         if #available(iOS 26.0, *), MacOS27GlassWorkaround.isActive {
             content
                 .scrollEdgeEffectHidden(true, for: .top)
-                .toolbarBackground(background, for: .navigationBar)
-                .toolbarBackground(.visible, for: .navigationBar)
+                .backportToolbarBackground(background, for: .navigationBar)
+                .backportToolbarBackground(.visible, for: .navigationBar)
         } else {
             content
         }

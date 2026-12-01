@@ -3387,7 +3387,7 @@ private struct ToolStatusBar: View {
             // them would fire on the same hold. The preview is an opaque card
             // because the bar's glass does not survive the lift snapshot.
             .contentShape(Rectangle())
-            .contextMenu {
+            .backportContextMenu {
                 Toggle(isOn: FloatingToolBar.toolPreviewBinding) {
                     Label(AppLocalized("Tool Preview Window"), systemImage: "rectangle.inset.topleft.filled")
                 }

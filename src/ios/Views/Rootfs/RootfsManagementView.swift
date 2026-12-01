@@ -356,7 +356,7 @@ struct ContainerNetworkSection: View {
             }
             if mode == .custom {
                 GrowingTextField("One IPv4 or IPv6 address per line", text: $draft)
-                    .lineLimit(2...6)
+                    .lineLimit(6)
                     .font(.system(.body, design: .monospaced))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()

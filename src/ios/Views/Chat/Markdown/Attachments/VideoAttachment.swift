@@ -202,8 +202,19 @@ final class VideoAttachment: NSTextAttachment {
             generator.maximumSize = CGSize(width: 400, height: 400)
 
             var thumb: UIImage?
+            // `image(at:)` is the iOS 16 async API; `copyCGImage` does the same
+            // synchronously and exists since iOS 4. It is run off the main
+            // actor because it decodes the frame.
             do {
-                let (cgImage, _) = try await generator.image(at: .zero)
+                let cgImage = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<CGImage, Error>) in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        do {
+                            cont.resume(returning: try generator.copyCGImage(at: .zero, actualTime: nil))
+                        } catch {
+                            cont.resume(throwing: error)
+                        }
+                    }
+                }
                 thumb = UIImage(cgImage: cgImage)
             } catch {
                 // Fallback: no thumbnail

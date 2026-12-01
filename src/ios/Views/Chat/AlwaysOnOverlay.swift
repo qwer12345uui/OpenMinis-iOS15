@@ -162,7 +162,7 @@ struct AlwaysOnOverlayView: View {
         .onReceive(NotificationCenter.default.publisher(for: .soulMdChanged)) { _ in
             soul = SoulStore.cachedMetadata
         }
-        .statusBarHidden(true)
+        .backportStatusBarHidden(true)
         .persistentSystemOverlays(.hidden)
     }
 

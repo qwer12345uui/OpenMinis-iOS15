@@ -284,7 +284,7 @@ private struct EnvVarFormSheet: View {
                         // note) can span lines; a single-line field would
                         // flatten it on save.
                         GrowingTextField("Value", text: $value)
-                            .lineLimit(1...8)
+                            .lineLimit(8)
                             .font(.system(.body, design: .monospaced))
                             .autocorrectionDisabled()
                             .focused($focusedField, equals: .value)

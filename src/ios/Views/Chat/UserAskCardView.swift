@@ -972,7 +972,7 @@ private struct UserAskPendingCard: View {
             // A long locale at a large font falls back to the pair on its own
             // right-aligned row with Previous below on the left, then to a stack.
             let showsPrevious = PendingAsk.showsPrevious(at: index)
-            ViewThatFits(in: .horizontal) {
+            BackportViewThatFits(primary: {
                 HStack(spacing: 8) {
                     if showsPrevious {
                         previousButton(fill: false)
@@ -981,25 +981,29 @@ private struct UserAskPendingCard: View {
                     cancelButton
                     allowOnceButton
                 }
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 8) {
-                        Spacer(minLength: 0)
+            }, fallback: {
+                BackportViewThatFits(primary: {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 8) {
+                            Spacer(minLength: 0)
+                            cancelButton
+                            allowOnceButton
+                        }
+                        if showsPrevious {
+                            previousButton(fill: false)
+                        }
+                    }
+                }, fallback: {
+                    VStack(alignment: .trailing, spacing: 8) {
                         cancelButton
                         allowOnceButton
+                        if showsPrevious {
+                            previousButton(fill: false)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
-                    if showsPrevious {
-                        previousButton(fill: false)
-                    }
-                }
-                VStack(alignment: .trailing, spacing: 8) {
-                    cancelButton
-                    allowOnceButton
-                    if showsPrevious {
-                        previousButton(fill: false)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
+                })
+            })
         }
     }
 
@@ -1389,7 +1393,7 @@ private struct UserAskInputSheet: View {
                 // lines, then scrolls. One hairline frame: a TextEditor in a
                 // filled box read as a thick double frame in dark mode.
                 GrowingTextField("", text: $text)
-                    .lineLimit(3...8)
+                    .lineLimit(8)
                     .font(.system(size: t.question))
                     .focused($focused)
                     .padding(.horizontal, 12)

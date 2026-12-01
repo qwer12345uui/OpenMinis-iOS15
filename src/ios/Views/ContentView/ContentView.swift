@@ -663,7 +663,15 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .sessionDidCreate)) { note in
             guard isWideLayout, let newId = note.object as? String else { return }
             let noteDraftId = (note.userInfo as? [String: String])?["draftId"]
-            draftLog.info("🔑DRAFT sessionDidCreate realId=\(newId) noteDraftId=\(noteDraftId ?? "nil") selId=\(selectedSessionId ?? "nil") curReal=\(newSessionRealId ?? "nil") curDraft=\(activeDraftId ?? "nil")")
+            let draftDesc = noteDraftId ?? "nil"
+            let selectedDesc = selectedSessionId ?? "nil"
+            let realDesc = newSessionRealId ?? "nil"
+            let activeDesc = activeDraftId ?? "nil"
+            draftLog.info("🔑DRAFT sessionDidCreate realId=" + newId
+                          + " noteDraftId=" + draftDesc
+                          + " selId=" + selectedDesc
+                          + " curReal=" + realDesc
+                          + " curDraft=" + activeDesc)
             // Verify this notification came from the currently active draft.
             // A late notification from a previous (now-destroyed) draft must be ignored.
             guard let selId = selectedSessionId, Self.isNewSessionId(selId),

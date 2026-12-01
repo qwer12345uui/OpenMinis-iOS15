@@ -19,33 +19,64 @@ public extension View {
 
     /// iOS 15 stand-in for `.dropDestination(for: String.self) { ids, _ in }`.
     ///
-    /// `perform` runs on the main queue once every provider has been loaded,
-    /// and its return value means the same thing it does for the real API:
-    /// "this view accepts the drop shape".
+    /// Implemented with a `DropDelegate` rather than
+    /// `onDrop(of:isTargeted:perform:)`: the closure-based `isTargeted` is gone
+    /// from current SDKs (only the `Binding<Bool>` variant is left, and that one
+    /// is iOS 16), while `DropDelegate.dropEntered/dropExited` has existed since
+    /// iOS 13.4 and reports the same thing.
+    ///
+    /// `perform` runs once every provider has been loaded, and its return value
+    /// means the same thing it does for the real API: "this view accepts the
+    /// drop shape".
     func backportDropStrings(
         isTargeted: ((Bool) -> Void)? = nil,
         perform: @escaping ([String]) -> Bool
     ) -> some View {
-        onDrop(of: [UTType.plainText, UTType.utf8PlainText], isTargeted: isTargeted) { providers in
-            guard !providers.isEmpty else { return false }
-            let group = DispatchGroup()
-            let lock = NSLock()
-            var values: [String] = []
-            for provider in providers {
-                group.enter()
-                _ = provider.loadObject(ofClass: NSString.self) { object, _ in
-                    if let string = object as? NSString {
-                        lock.lock()
-                        values.append(string as String)
-                        lock.unlock()
-                    }
-                    group.leave()
-                }
-            }
-            group.notify(queue: .main) {
-                _ = perform(values)
-            }
-            return true
+        onDrop(of: [UTType.plainText, UTType.utf8PlainText],
+               delegate: BackportStringDropDelegate(onTargeted: isTargeted, perform: perform))
+    }
+}
+
+struct BackportStringDropDelegate: DropDelegate {
+    let onTargeted: ((Bool) -> Void)?
+    let perform: ([String]) -> Bool
+
+    func validateDrop(info: DropInfo) -> Bool {
+        info.hasItemsConforming(to: [UTType.plainText, UTType.utf8PlainText])
+    }
+
+    func dropEntered(info: DropInfo) {
+        onTargeted?(true)
+    }
+
+    func dropExited(info: DropInfo) {
+        onTargeted?(false)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        let providers = info.itemProviders(for: [UTType.plainText, UTType.utf8PlainText])
+        guard !providers.isEmpty else {
+            onTargeted?(false)
+            return false
         }
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var values: [String] = []
+        for provider in providers {
+            group.enter()
+            _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+                if let string = object as? NSString {
+                    lock.lock()
+                    values.append(string as String)
+                    lock.unlock()
+                }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) {
+            onTargeted?(false)
+            _ = perform(values)
+        }
+        return true
     }
 }

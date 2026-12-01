@@ -13,6 +13,14 @@ public struct NavigationPath: Equatable {
 
     public init() {}
 
+    /// The string ids in the path, bottom to top.
+    ///
+    /// Stands in for `NavigationPath.codable` (iOS 16), which the diagnostics
+    /// used to round-trip through JSON just to read the ids back out.
+    public var backportStringIDs: [String] {
+        elements.compactMap { $0.base as? String }
+    }
+
     public init<S: Hashable>(_ elements: [S]) {
         self.elements = elements.map { AnyHashable($0) }
     }

@@ -277,39 +277,55 @@ struct SubAgentStatChips: View {
     let remaining: TimeInterval?
     let budgetMinutes: Int?
 
+    private struct Spec: Identifiable {
+        let id: String
+        let symbol: String
+        let text: String
+        var tint: Color?
+        var label: String?
+    }
+
+    private var specs: [Spec] {
+        var out: [Spec] = []
+        if digest.total > 0 {
+            out.append(Spec(id: "tools", symbol: "wrench.and.screwdriver",
+                            text: String(format: AppLocalized("%lld tool calls"), digest.total)))
+        }
+        if digest.okCount > 0 {
+            out.append(Spec(id: "ok", symbol: "checkmark.circle.fill", text: "\(digest.okCount)", tint: .green,
+                            label: String(format: AppLocalized("%lld succeeded"), digest.okCount)))
+        }
+        if digest.failedCount > 0 {
+            out.append(Spec(id: "failed", symbol: "xmark.circle.fill", text: "\(digest.failedCount)", tint: .red,
+                            label: String(format: AppLocalized("%lld failed"), digest.failedCount)))
+        }
+        if digest.turns > 0 {
+            out.append(Spec(id: "turns", symbol: "arrow.triangle.2.circlepath",
+                            text: String(format: AppLocalized("%lld turns"), digest.turns)))
+        }
+        if digest.hasTokens {
+            out.append(Spec(id: "tokens", symbol: "arrow.up.arrow.down",
+                            text: "\(SubAgentRunDigest.compact(digest.tokensIn)) / \(SubAgentRunDigest.compact(digest.tokensOut))",
+                            label: String(format: AppLocalized("Tokens: %1$@ in, %2$@ out"),
+                                          SubAgentRunDigest.compact(digest.tokensIn),
+                                          SubAgentRunDigest.compact(digest.tokensOut))))
+        }
+        if let remaining, let left = SubAgentTimeBudget.remainingLabel(remaining) {
+            out.append(Spec(id: "left", symbol: "timer",
+                            text: left.minutes > 0
+                                ? String(format: AppLocalized("%lldm left"), left.minutes)
+                                : String(format: AppLocalized("%llds left"), left.seconds),
+                            tint: remaining < 60 ? .orange : nil))
+        } else if let budgetMinutes {
+            out.append(Spec(id: "budget", symbol: "timer",
+                            text: String(format: AppLocalized("%lldm budget"), budgetMinutes)))
+        }
+        return out
+    }
+
     var body: some View {
-        ChipFlow(spacing: 6) {
-            if digest.total > 0 {
-                chip("wrench.and.screwdriver",
-                     String(format: AppLocalized("%lld tool calls"), digest.total))
-            }
-            if digest.okCount > 0 {
-                chip("checkmark.circle.fill", "\(digest.okCount)", tint: .green,
-                     label: String(format: AppLocalized("%lld succeeded"), digest.okCount))
-            }
-            if digest.failedCount > 0 {
-                chip("xmark.circle.fill", "\(digest.failedCount)", tint: .red,
-                     label: String(format: AppLocalized("%lld failed"), digest.failedCount))
-            }
-            if digest.turns > 0 {
-                chip("arrow.triangle.2.circlepath",
-                     String(format: AppLocalized("%lld turns"), digest.turns))
-            }
-            if digest.hasTokens {
-                chip("arrow.up.arrow.down",
-                     "\(SubAgentRunDigest.compact(digest.tokensIn)) / \(SubAgentRunDigest.compact(digest.tokensOut))",
-                     label: String(format: AppLocalized("Tokens: %1$@ in, %2$@ out"),
-                                   SubAgentRunDigest.compact(digest.tokensIn),
-                                   SubAgentRunDigest.compact(digest.tokensOut)))
-            }
-            if let remaining, let left = SubAgentTimeBudget.remainingLabel(remaining) {
-                chip("timer", left.minutes > 0
-                     ? String(format: AppLocalized("%lldm left"), left.minutes)
-                     : String(format: AppLocalized("%llds left"), left.seconds),
-                     tint: remaining < 60 ? .orange : nil)
-            } else if let budgetMinutes {
-                chip("timer", String(format: AppLocalized("%lldm budget"), budgetMinutes))
-            }
+        ChipFlow(items: specs, spacing: 6) { spec in
+            chip(spec.symbol, spec.text, tint: spec.tint, label: spec.label)
         }
     }
 
@@ -332,37 +348,88 @@ struct SubAgentStatChips: View {
 }
 
 /// Leading-aligned wrapping row.
-private struct ChipFlow: Layout {
+///
+/// `Layout` (and with it `ProposedViewSize` / `callAsFunction`) is iOS 16, so
+/// this measures the chips itself: one hidden pass reports every chip's natural
+/// width through a preference key, then the chips are packed greedily into rows
+/// for the container width. Same result as the old `Layout`, built from stacks.
+private struct ChipFlow<Item: Identifiable, Content: View>: View {
+    let items: [Item]
     var spacing: CGFloat = 6
+    @ViewBuilder var content: (Item) -> Content
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        arrange(width: proposal.width ?? .infinity, subviews: subviews).size
-    }
+    @State private var widths: [String: CGFloat] = [:]
+    @State private var containerWidth: CGFloat = .infinity
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let placed = arrange(width: bounds.width, subviews: subviews)
-        for (index, origin) in placed.origins.enumerated() {
-            subviews[index].place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y),
-                                  proposal: .unspecified)
-        }
-    }
+    private func key(_ item: Item) -> String { String(describing: item.id) }
 
-    private func arrange(width: CGFloat, subviews: Subviews) -> (size: CGSize, origins: [CGPoint]) {
-        var origins: [CGPoint] = []
-        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, widest: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width {
-                x = 0
-                y += rowHeight + spacing
-                rowHeight = 0
+    private var rows: [[Item]] {
+        guard containerWidth.isFinite, containerWidth > 0 else { return items.isEmpty ? [] : [items] }
+        var rows: [[Item]] = []
+        var row: [Item] = []
+        var used: CGFloat = 0
+        for item in items {
+            let width = widths[key(item)] ?? 0
+            let needed = row.isEmpty ? width : width + spacing
+            if !row.isEmpty, used + needed > containerWidth {
+                rows.append(row)
+                row = [item]
+                used = width
+            } else {
+                row.append(item)
+                used += needed
             }
-            origins.append(CGPoint(x: x, y: y))
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-            widest = max(widest, x - spacing)
         }
-        return (CGSize(width: widest, height: y + rowHeight), origins)
+        if !row.isEmpty { rows.append(row) }
+        return rows
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            ForEach(rows.indices, id: \.self) { index in
+                HStack(spacing: spacing) {
+                    ForEach(rows[index]) { item in
+                        content(item)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            GeometryReader { proxy in
+                Color.clear.preference(key: ChipContainerWidthKey.self, value: proxy.size.width)
+            }
+        )
+        .onPreferenceChange(ChipContainerWidthKey.self) { containerWidth = $0 }
+        .background(measurement)
+    }
+
+    /// Lays every chip out at its natural size, invisible, to learn the widths.
+    private var measurement: some View {
+        HStack(spacing: 0) {
+            ForEach(items) { item in
+                content(item)
+                    .fixedSize()
+                    .background(
+                        GeometryReader { proxy in
+                            Color.clear.preference(key: ChipWidthsKey.self, value: [key(item): proxy.size.width])
+                        }
+                    )
+            }
+        }
+        .hidden()
+    }
+}
+
+private struct ChipContainerWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = .infinity
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+private struct ChipWidthsKey: PreferenceKey {
+    static var defaultValue: [String: CGFloat] = [:]
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
+        value.merge(nextValue()) { _, new in new }
     }
 }
 
@@ -422,6 +489,13 @@ struct SubAgentTaskCard: View {
 
 // MARK: - Tool timeline
 
+/// One entry of the per-tool split row.
+private struct ToolSplit: Identifiable {
+    let id: String
+    let tool: String
+    let count: Int
+}
+
 /// The sub agent's most recent tool calls, newest first, and how its calls
 /// split across tools.
 struct SubAgentToolTimelineCard: View {
@@ -434,19 +508,18 @@ struct SubAgentToolTimelineCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 let split = digest.byTool
                 if split.count > 1 {
-                    ChipFlow(spacing: 6) {
-                        ForEach(Array(split.enumerated()), id: \.offset) { _, entry in
-                            HStack(spacing: 4) {
-                                Image(systemName: HelperAccent.symbol(forTool: entry.tool))
-                                    .font(.system(size: 9, weight: .semibold))
-                                Text("\(HelperAccent.displayName(forTool: entry.tool)) ×\(entry.count)")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .lineLimit(1)
-                            }
-                            .foregroundStyle(Color(UIColor.secondaryLabel))
-                            .padding(.horizontal, 7).padding(.vertical, 3)
-                            .background(Capsule().stroke(Color(UIColor.separator), lineWidth: 0.5))
+                    ChipFlow(items: split.map { ToolSplit(id: $0.tool, tool: $0.tool, count: $0.count) },
+                             spacing: 6) { entry in
+                        HStack(spacing: 4) {
+                            Image(systemName: HelperAccent.symbol(forTool: entry.tool))
+                                .font(.system(size: 9, weight: .semibold))
+                            Text("\(HelperAccent.displayName(forTool: entry.tool)) ×\(entry.count)")
+                                .font(.system(size: 10, weight: .medium))
+                                .lineLimit(1)
                         }
+                        .foregroundStyle(Color(UIColor.secondaryLabel))
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Capsule().stroke(Color(UIColor.separator), lineWidth: 0.5))
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
@@ -531,9 +604,9 @@ struct SubAgentActionsCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 if canSteer {
                     HStack(alignment: .bottom, spacing: 8) {
-                        TextField(AppLocalized("Send a course correction…"), text: $draft, axis: .vertical)
+                        GrowingTextField(AppLocalized("Send a course correction…"), text: $draft)
                             .font(.system(size: 13))
-                            .lineLimit(1...4)
+                            .lineLimit(4)
                             .focused($focused)
                             .padding(.horizontal, 10).padding(.vertical, 7)
                             .background(RoundedRectangle(cornerRadius: 8).fill(Color(UIColor.tertiarySystemFill)))

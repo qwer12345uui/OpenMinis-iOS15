@@ -1429,7 +1429,11 @@ struct AIChatView: View {
                     }
                 } else {
                     let reuseStart = CFAbsoluteTimeGetCurrent()
-                    minisLogger.info("🔄SESSION AIChatView.onAppear REUSING cached vm for \(sessionId) isProcessing=\(vm.isProcessing) msgs=\(vm.messages.count)")
+                    let cachedBusy = vm.isProcessing
+                    let cachedCount = vm.messages.count
+                    minisLogger.info("🔄SESSION AIChatView.onAppear REUSING cached vm for " + sessionId
+                                     + " isProcessing=" + String(cachedBusy)
+                                     + " msgs=" + String(cachedCount))
                     // Remount minis for this session (in case another session took over)
                     vm.mountMinis(for: sessionId)
                     // While the user was off this view, an iCloud / LAN

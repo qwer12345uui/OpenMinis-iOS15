@@ -41,16 +41,10 @@ enum NavDiag {
     /// path is not codable. `NavigationPath.codable` encodes as
     /// `[type, json-value, type, json-value, ...]`, TOP first.
     static func ids(_ path: NavigationPath) -> [String]? {
-        guard let codable = path.codable, let data = try? JSONEncoder().encode(codable),
-              let flat = try? JSONDecoder().decode([String].self, from: data) else { return nil }
-        var out: [String] = []
-        var i = 1
-        while i < flat.count {
-            let value = (try? JSONDecoder().decode(String.self, from: Data(flat[i].utf8))) ?? flat[i]
-            out.append(value)
-            i += 2
-        }
-        return out.reversed()
+        // `NavigationPath.codable` is iOS 16; the backport exposes the ids
+        // directly instead of round-tripping them through JSON.
+        let ids = path.backportStringIDs
+        return ids.isEmpty ? nil : ids
     }
 
     static func describe(_ path: NavigationPath) -> String {

@@ -314,16 +314,17 @@ private struct ChatExportHeaderView: View {
     @ViewBuilder
     private var subtitleLine: some View {
         let font = UIFont.systemFont(ofSize: 13)
-        ViewThatFits(in: .horizontal) {
+        BackportViewThatFits(primary: {
             ExportLabel(text: subtitle.joined(separator: " · "), font: font, color: .secondaryLabel, lines: 1)
                 .fixedSize()
+        }, fallback: {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(subtitle.enumerated()), id: \.offset) { i, part in
                     ExportLabel(text: i < subtitle.count - 1 ? part + " ·" : part,
                                 font: font, color: .secondaryLabel)
                 }
             }
-        }
+        })
     }
 
     var body: some View {
@@ -385,6 +386,7 @@ private struct ExportLabel: UIViewRepresentable {
         label.numberOfLines = lines
     }
 
+    @available(iOS 16.0, *)
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UILabel, context: Context) -> CGSize? {
         let width = proposal.width ?? .greatestFiniteMagnitude
         let size = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
@@ -484,8 +486,15 @@ final class ChatExportRenderer {
         return Laid(host: host, size: size, breaks: breaks)
     }
 
+    /// `UITextView.textLayoutManager` is iOS 16. Below that every text view is
+    /// TextKit 1, which is what the branch below wants anyway.
+    private func usesLegacyTextKit(_ tv: UITextView) -> Bool {
+        if #available(iOS 16.0, *) { return tv.textLayoutManager == nil }
+        return true
+    }
+
     private func collectLineBreaks(in view: UIView, root: UIView, into breaks: inout [CGFloat]) {
-        if let tv = view as? UITextView, tv.textLayoutManager == nil {
+        if let tv = view as? UITextView, usesLegacyTextKit(tv) {
             let lm = tv.layoutManager
             let glyphs = lm.glyphRange(for: tv.textContainer)
             let inset = tv.textContainerInset.top
@@ -773,7 +782,7 @@ final class ChatExportRenderer {
         func isPrivate(_ v: UIView) -> Bool { NSStringFromClass(type(of: v)).hasPrefix("_") }
         func walk(_ v: UIView) {
             guard !v.isHidden, v.alpha > 0.01 else { return }
-            if let tv = v as? UITextView, tv.textLayoutManager == nil {
+            if let tv = v as? UITextView, usesLegacyTextKit(tv) {
                 textViews.append(tv)
                 for sub in tv.subviews where isPrivate(sub) && !sub.isHidden {
                     sub.isHidden = true

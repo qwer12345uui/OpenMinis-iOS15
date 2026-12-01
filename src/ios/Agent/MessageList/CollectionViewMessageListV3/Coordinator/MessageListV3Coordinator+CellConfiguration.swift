@@ -76,7 +76,7 @@ extension CollectionViewMessageListV3.Coordinator {
                 let message = messages[msgIdx]
                 let bridge = getOrCreateBridge(for: message, in: messages)
                 cell.backgroundColor = .clear
-                let config = UIHostingConfiguration {
+                let config = BackportHostingConfiguration {
                     BridgedWholeMessageV3(
                         message: message,
                         bridge: bridge,
@@ -111,7 +111,7 @@ extension CollectionViewMessageListV3.Coordinator {
                 guard let msgIdx = messageIndex[msgId], msgIdx < messages.count else { return }
                 let message = messages[msgIdx]
                 cell.backgroundColor = .clear
-                let config = UIHostingConfiguration {
+                let config = BackportHostingConfiguration {
                     BridgedAssistantHeaderV3(message: message, maxWidth: width,
                                             onOpenSoulSettings: onOpenSoulSettings)
                         .transaction { $0.disablesAnimations = true }
@@ -131,7 +131,7 @@ extension CollectionViewMessageListV3.Coordinator {
                 }
                 let bridge = getOrCreateBridge(for: message, in: messages)
                 cell.backgroundColor = .clear
-                let config = UIHostingConfiguration {
+                let config = BackportHostingConfiguration {
                     BridgedAssistantBlockV3(
                         block: block,
                         message: message,
@@ -153,7 +153,7 @@ extension CollectionViewMessageListV3.Coordinator {
                 let message = messages[msgIdx]
                 let expanded = expandedToolGroups.contains(run.key)
                 cell.backgroundColor = .clear
-                let config = UIHostingConfiguration {
+                let config = BackportHostingConfiguration {
                     BridgedToolGroupV3(
                         message: message,
                         firstBlockId: firstBlockId,
@@ -171,7 +171,7 @@ extension CollectionViewMessageListV3.Coordinator {
                 let message = messages[msgIdx]
                 let bridge = getOrCreateBridge(for: message, in: messages)
                 cell.backgroundColor = .clear
-                let config = UIHostingConfiguration {
+                let config = BackportHostingConfiguration {
                     BridgedAssistantFooterV3(
                         message: message,
                         bridge: bridge,

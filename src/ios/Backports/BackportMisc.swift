@@ -133,33 +133,36 @@ public extension LabeledContent where Label == Text {
 
 /// Backport of the `ShareLink(item:)` forms used by the app. Forwards to the
 /// real ShareLink on iOS 16+; presents a UIActivityViewController on iOS 15.
-public struct ShareLink: View {
+public struct ShareLink<Label: View>: View {
     private enum Payload {
         case url(URL)
         case string(String)
     }
 
     private let payload: Payload
+    private let label: Label
 
-    public init(item: URL) {
+    public init(item: URL, @ViewBuilder label: () -> Label) {
         payload = .url(item)
+        self.label = label()
     }
 
-    public init(item: String) {
+    public init(item: String, @ViewBuilder label: () -> Label) {
         payload = .string(item)
+        self.label = label()
     }
 
     public var body: some View {
         if #available(iOS 16.0, *) {
             switch payload {
-            case .url(let url): SwiftUI.ShareLink(item: url)
-            case .string(let string): SwiftUI.ShareLink(item: string)
+            case .url(let url): SwiftUI.ShareLink(item: url) { label }
+            case .string(let string): SwiftUI.ShareLink(item: string) { label }
             }
         } else {
             Button {
                 BackportSharePresenter.present(urlOrString)
             } label: {
-                Image(systemName: "square.and.arrow.up")
+                label
             }
         }
     }
@@ -169,6 +172,17 @@ public struct ShareLink: View {
         case .url(let url): return url
         case .string(let string): return string
         }
+    }
+}
+
+public extension ShareLink where Label == Image {
+    /// Default icon, matching the system `ShareLink(item:)`.
+    init(item: URL) {
+        self.init(item: item) { Image(systemName: "square.and.arrow.up") }
+    }
+
+    init(item: String) {
+        self.init(item: item) { Image(systemName: "square.and.arrow.up") }
     }
 }
 
@@ -225,26 +239,31 @@ public extension View {
 
     /// Backport of `View.statusBarHidden(_:)` (iOS 16); maps to the legacy
     /// `statusBar(hidden:)` modifier.
-    func statusBarHidden(_ hidden: Bool = true) -> some View {
+    ///
+    /// Renamed: current SDKs ship `View.statusBarHidden(_:)` too, and two
+    /// identical signatures on `View` make every call site ambiguous.
+    func backportStatusBarHidden(_ hidden: Bool = true) -> some View {
         self.statusBar(hidden: hidden)
     }
 
     /// Backport of `View.toolbarBackground(_:for:)` (ShapeStyle, iOS 16+).
-    /// Cosmetic only; no-op on iOS 15.
-    func toolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View {
-        self
+    ///
+    /// Renamed rather than shadowed: SwiftUI ships the same signature, so a
+    /// shadow makes every call site ambiguous. On iOS 15 this is a no-op (the
+    /// bar keeps the system material), on 16+ it forwards to the real modifier.
+    func backportToolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View {
+        if #available(iOS 16.0, *) {
+            return AnyView(self.toolbarBackground(style, for: bars.map(\.swiftUIPlacement)))
+        }
+        return AnyView(self)
     }
 
     /// Backport of `View.toolbarBackground(_:for:)` (Visibility, iOS 16+).
-    /// Cosmetic only; no-op on iOS 15.
-    func toolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View {
-        self
-    }
-
-    /// Backport of `View.toolbarBackgroundVisibility(_:for:)` (iOS 18+).
-    /// Cosmetic only; no-op below iOS 18.
-    func toolbarBackgroundVisibility(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View {
-        self
+    func backportToolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View {
+        if #available(iOS 16.0, *) {
+            return AnyView(self.toolbarBackground(visibility, for: bars.map(\.swiftUIPlacement)))
+        }
+        return AnyView(self)
     }
 
     /// Backport of `View.toolbar(_:for:)` (iOS 16+). Drives the underlying
@@ -257,12 +276,6 @@ public extension View {
     /// enclosing UIScrollView's keyboardDismissMode on iOS 15.
     func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> some View {
         background(BackportScrollKeyboardDismiss(mode: mode))
-    }
-
-    /// Backport of `View.lineLimit(_ limit: ClosedRange<Int>)` (iOS 16+).
-    /// iOS 15 has only the fixed-limit form, so the upper bound is used.
-    func lineLimit(_ limit: ClosedRange<Int>) -> some View {
-        self.lineLimit(limit.upperBound)
     }
 
     /// Backport of `View.navigationSplitViewColumnWidth(min:ideal:max:)`
@@ -283,6 +296,16 @@ public struct ToolbarPlacement: OptionSet, Hashable {
     public static let tabBar = ToolbarPlacement(rawValue: 1 << 1)
     public static let bottomBar = ToolbarPlacement(rawValue: 1 << 2)
     public static let statusBar = ToolbarPlacement(rawValue: 1 << 3)
+
+    /// Maps this shim onto the real `ToolbarPlacement` when one exists.
+    @available(iOS 16.0, *)
+    var swiftUIPlacement: SwiftUI.ToolbarPlacement {
+        switch rawValue {
+        case ToolbarPlacement.tabBar.rawValue: return .tabBar
+        case ToolbarPlacement.bottomBar.rawValue: return .bottomBar
+        default: return .navigationBar
+        }
+    }
 }
 
 struct BackportNavBarVisibility: UIViewRepresentable {
@@ -413,17 +436,6 @@ public struct GrowingTextField: View {
         switch title {
         case .key(let key): return key
         case .raw(let raw): return LocalizedStringKey(raw)
-        }
-    }
-
-    /// Backport of `View.lineLimit(_ limit: ClosedRange<Int>)` (iOS 16+),
-    /// commonly chained onto vertical TextFields. On iOS 15 the upper bound is
-    /// used as the fixed limit.
-    public func lineLimit(_ range: ClosedRange<Int>) -> some View {
-        if #available(iOS 16.0, *) {
-            return AnyView(body.lineLimit(range))
-        } else {
-            return AnyView(body.lineLimit(range.upperBound))
         }
     }
 }
@@ -575,6 +587,83 @@ private struct MinisQuickLookContainer: UIViewControllerRepresentable {
 
         func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
             url as NSURL
+        }
+    }
+}
+
+// MARK: - ViewThatFits (iOS 16 backport)
+
+private struct BackportAvailableWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = .infinity
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+private struct BackportIdealWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// Backport of SwiftUI's `ViewThatFits` (iOS 16), two candidates.
+///
+/// The primary content is laid out once at its natural width in a hidden
+/// background pass; if that width exceeds the container the fallback is shown
+/// instead. Nested instances cover the three-candidate sites.
+public struct BackportViewThatFits<Primary: View, Fallback: View>: View {
+    private let primary: Primary
+    private let fallback: Fallback
+
+    @State private var idealWidth: CGFloat = 0
+    @State private var availableWidth: CGFloat = .infinity
+
+    public init(@ViewBuilder primary: () -> Primary, @ViewBuilder fallback: () -> Fallback) {
+        self.primary = primary()
+        self.fallback = fallback()
+    }
+
+    private var useFallback: Bool {
+        availableWidth.isFinite && idealWidth > 0 && idealWidth > availableWidth + 0.5
+    }
+
+    public var body: some View {
+        Group {
+            if useFallback { fallback } else { primary }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            GeometryReader { proxy in
+                Color.clear.preference(key: BackportAvailableWidthKey.self, value: proxy.size.width)
+            }
+        )
+        .onPreferenceChange(BackportAvailableWidthKey.self) { availableWidth = $0 }
+        .background(
+            primary
+                .fixedSize()
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: BackportIdealWidthKey.self, value: proxy.size.width)
+                    }
+                )
+                .hidden()
+        )
+        .onPreferenceChange(BackportIdealWidthKey.self) { idealWidth = $0 }
+    }
+}
+
+public extension View {
+    /// Backport of `View.contextMenu(menuItems:preview:)` (iOS 16). The preview
+    /// is a 16-only affordance, so iOS 15 gets the menu on its own.
+    ///
+    /// Called with two trailing closures, which is what the real modifier's
+    /// signature allows and what the call sites already looked like.
+    @ViewBuilder
+    func backportContextMenu<M: View, P: View>(
+        @ViewBuilder menuItems: () -> M,
+        @ViewBuilder preview: () -> P
+    ) -> some View {
+        if #available(iOS 16.0, *) {
+            self.contextMenu(menuItems: menuItems, preview: preview)
+        } else {
+            self.contextMenu(menuItems: menuItems)
         }
     }
 }
