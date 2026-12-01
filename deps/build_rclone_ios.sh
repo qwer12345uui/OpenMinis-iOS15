@@ -34,6 +34,18 @@ BUILD="$ROOT/deps/build/rclone"
 
 command -v go >/dev/null || { echo "error: go toolchain not found" >&2; exit 1; }
 
+# Pin the toolchain to what deps/rclone-mobile/go.mod declares.
+#
+# Go 1.27 ships encoding/json/v2 as the default `encoding/json`, and the
+# experimental module tailscale v1.94.2 pins (go-json-experiment/json
+# v0.0.0-20250813024750) re-exports stdlib symbols that the final API no longer
+# has — json.SkipFunc and json.DiscardUnknownMembers. Building with the Homebrew
+# toolchain therefore dies with "undefined: json.SkipFunc" before rclone is even
+# compiled. GOTOOLCHAIN makes `go` fetch and use 1.25.5 instead, where jsonv2 is
+# still an opt-in GOEXPERIMENT and the module uses its own implementation.
+# Override with GOTOOLCHAIN=local if you know your toolchain works.
+export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.25.5}"
+
 mkdir -p "$BUILD" "$OUT"
 cd "$SRC"
 
