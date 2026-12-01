@@ -115,7 +115,10 @@ final class CachedViewModel: ObservableObject {
                     await vm?.loadSession()
                 }
             }
-            minisLogger.info("🔑DRAFT CachedViewModel.init sessionId=\(sessionId) vm=\(cached.vmInstanceId) isNew=\(isNew)")
+            let cSid = sessionId
+            let cVmId = cached.vmInstanceId
+            let cIsNew = isNew
+            minisLogger.info("🔑DRAFT CachedViewModel.init sessionId=\(cSid) vm=\(cVmId) isNew=\(cIsNew)")
         } else if let parked = ViewModelCache.shared.takeParkedNewChat(groupId: initialGroupId) {
             // [OpenMinis#433] The new chat the user left with unsent text: pick
             // it up again, text, pasted-text buffer and attachments included.
@@ -746,7 +749,9 @@ struct AIChatView: View {
                     // whether a center-spinner report corresponds to
                     // this overlay or some other ProgressView in the
                     // chat.
-                    minisLogger.warning("[SpinnerTrace] isLoadingSession → \(newValue) sid=\(vm.sessionId?.prefix(8) ?? "nil") msgs=\(vm.messages.count)")
+                    let shortSid = vm.sessionId?.prefix(8) ?? "nil"
+                    let msgCount = vm.messages.count
+                    minisLogger.warning("[SpinnerTrace] isLoadingSession → \(newValue) sid=\(shortSid) msgs=\(msgCount)")
                 }
 
             // Full-screen kernel boot overlay
@@ -1351,7 +1356,10 @@ struct AIChatView: View {
             // [T-always-on] This is the chat on screen now.
             AlwaysOnController.shared.chatAppeared(key: vm.sessionId ?? vm.draftId)
             let sinceInit = (CFAbsoluteTimeGetCurrent() - AIChatViewModel.onAppearTimestamp) * 1000
-            minisLogger.info("[SessionLoad] onAppear T+\(String(format: "%.0f", sinceInit))ms isNew=\(cached.isNew) msgs=\(vm.messages.count)")
+            let sinceStr = String(format: "%.0f", sinceInit)
+            let isNew = cached.isNew
+            let msgCount = vm.messages.count
+            minisLogger.info("[SessionLoad] onAppear T+\(sinceStr)ms isNew=\(isNew) msgs=\(msgCount)")
             // [T-inputbar-stale-across-reentry] Re-arm the leading-edge seed on
             // EVERY appear. AIChatView is keyed `.id(sessionId)` in ContentView,
             // so re-entering the SAME session reuses the same SwiftUI identity
@@ -1398,7 +1406,10 @@ struct AIChatView: View {
                     // Load session if: (a) VM is freshly created, or (b) cache hit but messages
                     // are empty — this can happen on iOS 16 where NavigationStack may recreate
                     // @StateObject unexpectedly, causing isNew=false but an empty VM.
-                    minisLogger.info("🔄SESSION AIChatView.onAppear loading session \(sessionId) isNew=\(cached.isNew) msgs=\(vm.messages.count)")
+                    let loadSid = sessionId
+                    let isNew = cached.isNew
+                    let msgCount = vm.messages.count
+                    minisLogger.info("🔄SESSION AIChatView.onAppear loading session \(loadSid) isNew=\(isNew) msgs=\(msgCount)")
                     // [T-ios-session-coldload-listsessions-block] .userInitiated
                     // so the actual session-open work wins the serialized
                     // ChatStore actor queue over background sidebar-refresh
