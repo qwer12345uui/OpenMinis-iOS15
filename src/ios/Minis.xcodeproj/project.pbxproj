@@ -4105,7 +4105,7 @@
 					"-weak_framework",
 					Symbols,
 				);
-				OTHER_SWIFT_FLAGS = "$(inherited) -Xfrontend -disable-typo-correction";
+				OTHER_SWIFT_FLAGS = "";
 				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MINIS_IOS15";
@@ -4183,7 +4183,7 @@
 					"-weak_framework",
 					Symbols,
 				);
-				OTHER_SWIFT_FLAGS = "$(inherited) -Xfrontend -disable-typo-correction";
+				OTHER_SWIFT_FLAGS = "";
 				PRODUCT_BUNDLE_IDENTIFIER = com.openminis.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) MINIS_IOS15";

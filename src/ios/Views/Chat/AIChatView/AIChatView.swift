@@ -667,7 +667,7 @@ struct AIChatView: View {
                                 ToolLiveSheet(toolBlocks: [target.block], initialIdx: 0, browserPool: nil)
                             }
                         }
-                        .onReceive(NotificationCenter.default.publisher(for: .openAgentCallback)) { note in
+                        .onReceive(NotificationCenter.default.publisher(for: .openAgentCallback)) { (note: Notification) in
                             if let block = note.userInfo?["block"] as? AssistantBlock {
                                 agentCallbackDetail = AgentCallbackDetailTarget(block: block)
                                 return
@@ -677,7 +677,7 @@ struct AIChatView: View {
                                let mine = vm.sessionId, sid != mine { return }
                             agentCallbackDetail = AgentCallbackDetailTarget(callback: cb, hostSessionId: vm.sessionId)
                         }
-                        .onReceive(NotificationCenter.default.publisher(for: .openHelperSheet)) { note in
+                        .onReceive(NotificationCenter.default.publisher(for: .openHelperSheet)) { (note: Notification) in
                             guard let childId = note.userInfo?["childSessionId"] as? String else { return }
                             if let parent = note.userInfo?["parentSessionId"] as? String, !parent.isEmpty,
                                let mine = vm.sessionId, parent != mine { return }
@@ -744,7 +744,7 @@ struct AIChatView: View {
                 .overlay {
                     SessionLockGateOverlay(sessionId: vm.sessionId)
                 }
-                .onChange(of: vm.isLoadingSession) { newValue in
+                .onChange(of: vm.isLoadingSession) { (newValue: Bool) in
                     // [SpinnerTrace] Every transition of the
                     // session-loading overlay logged, so we can confirm
                     // whether a center-spinner report corresponds to
@@ -948,7 +948,7 @@ struct AIChatView: View {
         // Bridge VM's slash-command "/clear" request into the local @State that
         // drives the confirmation alert above, so the menu and slash-command
         // entry points share one alert instance.
-        .onChange(of: vm.clearChatConfirmRequested) { requested in
+        .onChange(of: vm.clearChatConfirmRequested) { (requested: Bool) in
             if requested {
                 showClearChatConfirm = true
                 vm.clearChatConfirmRequested = false
@@ -999,7 +999,7 @@ struct AIChatView: View {
         .fullScreenCover(item: $imageGallery) { presentation in
             MessageImageGallery(items: presentation.items, startIndex: presentation.startIndex)
         }
-        .onReceive(NotificationCenter.default.publisher(for: MarkdownImageTapRouter.tappedNotification)) { note in
+        .onReceive(NotificationCenter.default.publisher(for: MarkdownImageTapRouter.tappedNotification)) { (note: Notification) in
             handleMarkdownImageTap(note)
         }
         .modifier(DismissImmersiveCoversListener(onDismiss: dismissAllOwnedImmersiveCovers))
@@ -1130,7 +1130,7 @@ struct AIChatView: View {
         }
         // [T-multi-select-share] debug.chatShare.openPicker opens the picker as a
         // long-press "Share Chat…" would (only the DEBUG RPC posts this).
-        .onReceive(NotificationCenter.default.publisher(for: .chatShareDebugOpen)) { note in
+        .onReceive(NotificationCenter.default.publisher(for: .chatShareDebugOpen)) { (note: Notification) in
             guard let target = note.object as? (sessionId: String, messageId: UUID),
                   target.sessionId == vm.sessionId else { return }
             openSharePicker(selecting: target.messageId)
@@ -1263,7 +1263,7 @@ struct AIChatView: View {
         }
         .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItems,
                       maxSelectionCount: 50, matching: .any(of: [.images, .videos]))
-        .onChange(of: selectedPhotoItems) { items in
+        .onChange(of: selectedPhotoItems) { (items: [PhotosPickerItem]) in
             guard !items.isEmpty else { return }
             // [T-ios-photo-pick-placeholder] 1) Insert a loading placeholder chip
             // for every picked item RIGHT NOW (one main-actor batch update), so the
@@ -1341,7 +1341,7 @@ struct AIChatView: View {
         // reachable from RPC/share/intents) can no longer provide.
         .onReceive(AlwaysOnController.shared.$visibleEffective.removeDuplicates()) { keepAwakeThisChat = $0 }
         .onReceive(AlwaysOnController.shared.$visibleScreenSaverNow.removeDuplicates()) { screenSaverNowThisChat = $0 }
-        .onChange(of: vm.sessionId) { newId in
+        .onChange(of: vm.sessionId) { (newId: String?) in
             if let newId { AIChatViewModel.activeSessionId = newId }
             // [T-always-on] Draft → real id on the first send: keep the chat's
             // Always On override and its place as the chat on screen.
@@ -1356,13 +1356,13 @@ struct AIChatView: View {
         .onChange(of: vm.sessionId) { _ in
             refreshTitlePillSession()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .sessionDidUpdate)) { note in
+        .onReceive(NotificationCenter.default.publisher(for: .sessionDidUpdate)) { (note: Notification) in
             guard let sid = vm.sessionId,
                   let updatedId = note.object as? String,
                   updatedId == sid else { return }
             refreshTitlePillSession()
         }
-        .onChange(of: shareCoordinator.bufferVersion) { newVersion in
+        .onChange(of: shareCoordinator.bufferVersion) { (newVersion: Int) in
             // Warm start: user is already in a session when share arrives
             let sid = sessionId ?? "nil"
             let did = draftId ?? "nil"
@@ -1485,7 +1485,7 @@ struct AIChatView: View {
             .keyboard,
             edges: ((voiceInputActive && !voiceVM.isEditingTranscript) || keyboardUndocked) ? .bottom : []
         )
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { (note: Notification) in
             handleKeyboardFrameChange(note)
         }
         // No keyboardWillHide reset on purpose: iPadOS posts a "hide" when the
@@ -1493,7 +1493,7 @@ struct AIChatView: View {
         // moment. A stale `true` after the keyboard is gone is harmless (no
         // keyboard, no inset to ignore), and every docked appearance posts a
         // frame change that clears it.
-        .onChange(of: scenePhase) { phase in
+        .onChange(of: scenePhase) { (phase: ScenePhase) in
             if phase == .active {
                 // [T-voice-inputbar-fg-stale-debounce] iOS changes safe area
                 // insets while backgrounded, causing onGeometryChange to fire
@@ -1627,7 +1627,7 @@ struct AIChatView: View {
                 speechManager.stopRecording()
             }
         }
-        .onChange(of: deepLink.showTerminal) { show in
+        .onChange(of: deepLink.showTerminal) { (show: Bool) in
             if show {
                 terminalInitCommand = deepLink.terminalInitCommand
                 showTerminal = true
@@ -1646,7 +1646,7 @@ struct AIChatView: View {
             if vm.errorMessage != nil { return .failed }
             return .finished
         }
-        .onChange(of: vm.isProcessing) { processing in
+        .onChange(of: vm.isProcessing) { (processing: Bool) in
             if !processing {
                 // Reply reading is handled INCREMENTALLY during streaming (the
                 // SSE loop splits into sentences/titles + tool announcements and
