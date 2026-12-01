@@ -1439,7 +1439,8 @@ struct AIChatView: View {
             let sid = sessionId ?? "nil"
             let did = draftId ?? "nil"
             let hasBuf = shareCoordinator.pendingShareBuffer != nil
-            minisLogger.info("[Share] AIChatView.onChange(bufferVersion)=\(newVersion) sessionId=\(sid) draftId=\(did) hasBuffer=\(hasBuf)")
+            let msg = String(format: "[Share] AIChatView.onChange(bufferVersion)%@ sessionId=%@ draftId=%@ hasBuffer=%@", String(describing: newVersion), sid, did, String(describing: hasBuf))
+            minisLogger.info(msg)
             injectPendingShareIfNeeded()
         }
         // [T-pop-keyboard-flash-home] Release the keyboard when the pop starts
@@ -1529,7 +1530,8 @@ struct AIChatView: View {
             let did = draftId ?? "nil"
             let vmSid = vm.sessionId ?? "nil"
             let processing = vm.isProcessing
-            minisLogger.info("🔑DRAFT AIChatView.onDisappear vm=\(vmId) sessionId=\(sid) draftId=\(did) vm.sessionId=\(vmSid) vm.isProcessing=\(processing)")
+            let msg = String(format: "🔑DRAFT AIChatView.onDisappear vm=%@ sessionId=%@ draftId=%@ vm.sessionId=%@ vm.isProcessing=%@", vmId, sid, did, vmSid, processing)
+            minisLogger.info(msg)
         }
         // [T-voice-bg-fg-gap] Structural immunity: while the voice panel is up
         // and the transcript editor is NOT open, there is no legitimate keyboard
@@ -1660,7 +1662,8 @@ struct AIChatView: View {
                         let voice = voiceInputActive
                         let editing = voiceVM.isEditingTranscript
                         let seeded = didSeedInputBarHeight
-                        AppLogger(category: "InputBarLayout").error("[InputBarHealth] STALLED — no geometry callback 900ms after foreground. committed=\(committed) latest=\(latest) lastReport=\(ageStr)s ago voice=\(voice) editing=\(editing) seeded=\(seeded). The composer host is not laying out; expect a blank bottom area. Leaving and re-entering the session rebuilds it.")
+                        let msg = String(format: "[InputBarHealth] STALLED — no geometry callback 900ms after foreground. committed=%@ latest=%@ lastReport=%@s ago voice=%@ editing=%@ seeded=%@. The composer host is not laying out; expect a blank bottom area. Leaving and re-entering the session rebuilds it.", String(describing: committed), String(describing: latest), ageStr, String(describing: voice), String(describing: editing), String(describing: seeded))
+                        AppLogger(category: "InputBarLayout").error(msg)
                     }
                 }
                 // [T-voice-bg-fg-gap] Foreground reseal: if we return to a
@@ -1700,7 +1703,8 @@ struct AIChatView: View {
                     let responder = hadResponder
                     let voice = voiceInputActive
                     let editing = voiceVM.isEditingTranscript
-                    AppLogger(category: "InputBarLayout").info("[voice-bgfg] scene \(phaseDesc) — forced keyboard-dismiss completion (hadResponder=\(responder)) voice=\(voice) editing=\(editing)")
+                    let msg = String(format: "[voice-bgfg] scene %@ — forced keyboard-dismiss completion (hadResponder=%@) voice=%@ editing=%@", phaseDesc, String(describing: responder), String(describing: voice), String(describing: editing))
+                    AppLogger(category: "InputBarLayout").info(msg)
                 }
             }
             if phase != .active, speechManager.state == .recording {

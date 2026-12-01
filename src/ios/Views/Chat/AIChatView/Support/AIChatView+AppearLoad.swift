@@ -21,7 +21,8 @@ extension AIChatView {
                 let loadSid = sessionId ?? "nil"
                 let isNew = cached.isNew
                 let msgCount = vm.messages.count
-                minisLogger.info("🔄SESSION AIChatView.onAppear loading session \(loadSid) isNew=\(isNew) msgs=\(msgCount)")
+                let m = String(format: "🔄SESSION AIChatView.onAppear loading session %@ isNew=%@ msgs=%@", loadSid, String(describing: isNew), String(describing: msgCount))
+                minisLogger.info(m)
                 // [T-ios-session-coldload-listsessions-block] .userInitiated
                 // so the actual session-open work wins the serialized
                 // ChatStore actor queue over background sidebar-refresh
@@ -59,7 +60,8 @@ extension AIChatView {
                 let busyStr = String(cachedBusy)
                 let countStr = String(cachedCount)
                 let logSid = sessionId ?? "nil"
-                minisLogger.info("🔄SESSION AIChatView.onAppear REUSING cached vm for \(logSid) isProcessing=\(busyStr) msgs=\(countStr)")
+                let m = String(format: "🔄SESSION AIChatView.onAppear REUSING cached vm for %@ isProcessing=%@ msgs=%@", logSid, busyStr, countStr)
+                minisLogger.info(m)
                 // Remount minis for this session (in case another session took over)
                 vm.mountMinis(for: sessionId)
                 // While the user was off this view, an iCloud / LAN
@@ -84,7 +86,8 @@ extension AIChatView {
                 let totalStr = String(format: "%.1f", totalElapsed)
                 let mountStr = String(format: "%.1f", mountElapsed)
                 let msgCount = vm.messages.count
-                minisLogger.info("[SessionLoad] \(logSid) — REUSE: \(totalStr)ms [mount: \(mountStr) | msgs: \(msgCount)]")
+                let m = String(format: "[SessionLoad] %@ — REUSE: %@ms [mount: %@ | msgs: %@]", logSid, totalStr, mountStr, String(describing: msgCount))
+                minisLogger.info(m)
             }
         } else {
             minisLogger.info("🔄SESSION AIChatView.onAppear nil sessionId — draft mode")
