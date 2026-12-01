@@ -253,11 +253,17 @@ public extension View {
     /// bar keeps the system material), on 16+ it forwards to the real modifier.
     func backportToolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View {
         if #available(iOS 16.0, *) {
-            // `for:` is variadic and cannot take an array. ToolbarPlacement is
-            // an OptionSet, so merging the bars into one value is equivalent
-            // (the same style is applied to every requested bar).
-            let placement = bars.reduce(SwiftUI.ToolbarPlacement()) { $0.union($1.swiftUIPlacement) }
-            return AnyView(self.toolbarBackground(style, for: placement))
+            let placements = bars.map(\.swiftUIPlacement)
+            // `for:` is variadic and Swift will not splat an array. Expand by
+            // count (call sites pass one bar). SwiftUI.ToolbarPlacement in the
+            // current SDK is not an OptionSet, so it cannot be merged.
+            switch placements.count {
+            case 1: return AnyView(self.toolbarBackground(style, for: placements[0]))
+            case 2: return AnyView(self.toolbarBackground(style, for: placements[0], placements[1]))
+            case 3: return AnyView(self.toolbarBackground(style, for: placements[0], placements[1], placements[2]))
+            case 4: return AnyView(self.toolbarBackground(style, for: placements[0], placements[1], placements[2], placements[3]))
+            default: return AnyView(self)
+            }
         }
         return AnyView(self)
     }
@@ -265,8 +271,14 @@ public extension View {
     /// Backport of `View.toolbarBackground(_:for:)` (Visibility, iOS 16+).
     func backportToolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View {
         if #available(iOS 16.0, *) {
-            let placement = bars.reduce(SwiftUI.ToolbarPlacement()) { $0.union($1.swiftUIPlacement) }
-            return AnyView(self.toolbarBackground(visibility, for: placement))
+            let placements = bars.map(\.swiftUIPlacement)
+            switch placements.count {
+            case 1: return AnyView(self.toolbarBackground(visibility, for: placements[0]))
+            case 2: return AnyView(self.toolbarBackground(visibility, for: placements[0], placements[1]))
+            case 3: return AnyView(self.toolbarBackground(visibility, for: placements[0], placements[1], placements[2]))
+            case 4: return AnyView(self.toolbarBackground(visibility, for: placements[0], placements[1], placements[2], placements[3]))
+            default: return AnyView(self)
+            }
         }
         return AnyView(self)
     }
