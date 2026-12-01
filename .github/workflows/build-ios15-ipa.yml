@@ -137,7 +137,7 @@ jobs:
           xcodebuild \
             -project src/ios/Minis.xcodeproj \
             -scheme Minis \
-            -configuration Debug \
+            -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
@@ -161,7 +161,7 @@ jobs:
       - name: Verify deployment target and prune iOS 16+ extensions
         run: |
           set -uo pipefail
-          APP=$(find build/Build/Products/Debug-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
           test -n "$APP"
           MAIN_MIN=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" 2>/dev/null || echo unknown)
           echo "main app MinimumOSVersion: $MAIN_MIN"
@@ -188,7 +188,7 @@ jobs:
       - name: Normalise min-OS stamps
         run: |
           set -uo pipefail
-          APP=$(find build/Build/Products/Debug-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
           test -n "$APP"
           python3 scripts/patch_min_os.py "$APP" 15.0 || echo "patch_min_os.py reported no changes"
           for fw in "$APP"/Frameworks/*.framework; do
@@ -199,7 +199,7 @@ jobs:
       - name: Package unsigned IPA
         run: |
           set -euo pipefail
-          APP=$(find build/Build/Products/Debug-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
           test -n "$APP"
           rm -rf Payload && mkdir -p Payload
           cp -R "$APP" Payload/
