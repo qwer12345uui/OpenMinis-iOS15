@@ -109,12 +109,16 @@ struct AppLogger {
         log("VERBOSE", message())
     }
 
-    func info(_ message: String)     { log("INFO", message) }
-    func notice(_ message: String)   { log("NOTICE", message) }
-    func warning(_ message: String)  { log("WARN", message) }
-    func error(_ message: String)    { log("ERROR", message) }
-    func critical(_ message: String) { log("CRIT", message) }
-    func fault(_ message: String)    { log("FAULT", message) }
+    // @autoclosure isolates each log message's string interpolation into its
+    // own type-check context. Large callers (e.g. AIChatView's onAppear body)
+    // otherwise exhaust the constraint solver's budget on the interpolated
+    // String expressions inside a single giant closure.
+    func info(_ message: @autoclosure () -> String)     { log("INFO", message()) }
+    func notice(_ message: @autoclosure () -> String)   { log("NOTICE", message()) }
+    func warning(_ message: @autoclosure () -> String)  { log("WARN", message()) }
+    func error(_ message: @autoclosure () -> String)    { log("ERROR", message()) }
+    func critical(_ message: @autoclosure () -> String) { log("CRIT", message()) }
+    func fault(_ message: @autoclosure () -> String)    { log("FAULT", message()) }
 
     private func log(_ level: String, _ message: String) {
         // [T-ios27-scene-create-watchdog] Inside a dispatch_once this call must
