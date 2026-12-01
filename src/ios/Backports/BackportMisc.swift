@@ -253,7 +253,11 @@ public extension View {
     /// bar keeps the system material), on 16+ it forwards to the real modifier.
     func backportToolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View {
         if #available(iOS 16.0, *) {
-            return AnyView(self.toolbarBackground(style, for: bars.map(\.swiftUIPlacement)))
+            // `for:` is variadic and cannot take an array. ToolbarPlacement is
+            // an OptionSet, so merging the bars into one value is equivalent
+            // (the same style is applied to every requested bar).
+            let placement = bars.reduce(SwiftUI.ToolbarPlacement()) { $0.union($1.swiftUIPlacement) }
+            return AnyView(self.toolbarBackground(style, for: placement))
         }
         return AnyView(self)
     }
@@ -261,7 +265,8 @@ public extension View {
     /// Backport of `View.toolbarBackground(_:for:)` (Visibility, iOS 16+).
     func backportToolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View {
         if #available(iOS 16.0, *) {
-            return AnyView(self.toolbarBackground(visibility, for: bars.map(\.swiftUIPlacement)))
+            let placement = bars.reduce(SwiftUI.ToolbarPlacement()) { $0.union($1.swiftUIPlacement) }
+            return AnyView(self.toolbarBackground(visibility, for: placement))
         }
         return AnyView(self)
     }

@@ -1234,9 +1234,8 @@ struct ContentView: View {
             // iPhone (only the launch / share / notification paths append), so
             // name every page: a ghost page under a new chat shows up here.
             if navigationPath.count > 1 {
-                let ids = navigationPath.codable
-                    .flatMap { try? JSONEncoder().encode($0) }
-                    .map { String(decoding: $0, as: UTF8.self) } ?? "?"
+                let idList = navigationPath.backportStringIDs
+                let ids = idList.joined(separator: ",")
                 shareLog.warning("[NavStack] depth=\(navigationPath.count) top=\(currentStackSessionId ?? "nil") path=\(ids)")
             }
             if navigationPath.isEmpty { CrashBreadcrumbs.setSlot("page", value: "home") }
