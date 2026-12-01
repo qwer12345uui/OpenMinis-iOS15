@@ -178,4 +178,22 @@ extension AIChatView {
         tryMarkWorkflowChatReady(reason: "onAppear")
     }
 
+
+    @MainActor
+    func handleKeyboardFrameChange(_ note: Notification) {
+        guard UIDevice.current.userInterfaceIdiom == .pad,
+              let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        // Keyboard frames are in screen coordinates; with Stage Manager the
+        // window is smaller than the screen, so compare with the screen.
+        let screen = (note.object as? UIScreen)
+            ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
+        guard let bounds = screen?.bounds else { return }
+        let undocked = KeyboardDockRules.isUndocked(keyboardFrame: frame, screenBounds: bounds)
+        if undocked != keyboardUndocked {
+            keyboardUndocked = undocked
+            let kbDesc = undocked ? "undocked/floating — composer stays put" : "docked or hidden — normal avoidance"
+            AppLogger(category: "InputBarLayout").info("[FloatingKeyboard] keyboard \(kbDesc) frame=\(frame) screen=\(bounds)")
+        }
+    }
+
 }
