@@ -1360,7 +1360,8 @@ struct AIChatView: View {
             let sinceStr = String(format: "%.0f", sinceInit)
             let isNew = cached.isNew
             let msgCount = vm.messages.count
-            minisLogger.info("[SessionLoad] onAppear T+\(sinceStr)ms isNew=\(isNew) msgs=\(msgCount)")
+            let msg = String(format: "[SessionLoad] onAppear T+%@ms isNew=%@ msgs=%@", sinceStr, String(describing: isNew), String(describing: msgCount))
+            minisLogger.info(msg)
             // [T-inputbar-stale-across-reentry] Re-arm the leading-edge seed on
             // EVERY appear. AIChatView is keyed `.id(sessionId)` in ContentView,
             // so re-entering the SAME session reuses the same SwiftUI identity
@@ -1406,7 +1407,8 @@ struct AIChatView: View {
             let sid = sessionId ?? "nil"
             let bufVer = shareCoordinator.bufferVersion
             let hasBuf = shareCoordinator.pendingShareBuffer != nil
-            minisLogger.info("[Share] AIChatView.onAppear: sessionId=\(sid) bufferVersion=\(bufVer) hasBuffer=\(hasBuf)")
+            let msg = String(format: "[Share] AIChatView.onAppear: sessionId=%@ bufferVersion=%@ hasBuffer=%@", sid, String(describing: bufVer), String(describing: hasBuf))
+            minisLogger.info(msg)
             injectPendingShareIfNeeded()
             injectPendingTransferIfNeeded()
             isChatViewVisible = true
