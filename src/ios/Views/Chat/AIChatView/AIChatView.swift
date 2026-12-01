@@ -116,7 +116,7 @@ final class CachedViewModel: ObservableObject {
                     await vm?.loadSession()
                 }
             }
-            let cSid = sessionId
+            let cSid = sessionId ?? "nil"
             let cVmId = cached.vmInstanceId
             let cIsNew = isNew
             minisLogger.info("🔑DRAFT CachedViewModel.init sessionId=\(cSid) vm=\(cVmId) isNew=\(cIsNew)")
@@ -1407,7 +1407,7 @@ struct AIChatView: View {
                     // Load session if: (a) VM is freshly created, or (b) cache hit but messages
                     // are empty — this can happen on iOS 16 where NavigationStack may recreate
                     // @StateObject unexpectedly, causing isNew=false but an empty VM.
-                    let loadSid = sessionId
+                    let loadSid = sessionId ?? "nil"
                     let isNew = cached.isNew
                     let msgCount = vm.messages.count
                     minisLogger.info("🔄SESSION AIChatView.onAppear loading session \(loadSid) isNew=\(isNew) msgs=\(msgCount)")
