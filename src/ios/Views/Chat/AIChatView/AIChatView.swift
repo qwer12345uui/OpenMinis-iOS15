@@ -110,7 +110,8 @@ final class CachedViewModel: ObservableObject {
             // (T-inbound-message-cached-vm-stale). Cache HIT only —
             // `isNew` already loads from scratch.
             if !isNew, ViewModelCache.shared.consumeStaleFlag(sessionId: sessionId) {
-                minisLogger.info("🔑DRAFT CachedViewModel.init sessionId=\(sessionId) — STALE flag consumed, scheduling reload")
+                let logSid = sessionId ?? "nil"
+                minisLogger.info("🔑DRAFT CachedViewModel.init sessionId=\(logSid) — STALE flag consumed, scheduling reload")
                 Task { @MainActor [weak vm = cached] in
                     await vm?.loadSession()
                 }
@@ -1425,7 +1426,8 @@ struct AIChatView: View {
                     // but this view appeared before it completed. Wait for it to finish,
                     // then reload if messages are still empty (objectWillChange may have
                     // fired between old and new CachedViewModel subscriptions).
-                    minisLogger.info("🔄SESSION AIChatView.onAppear WAITING for in-flight load session=\(sessionId)")
+                    let logSid = sessionId ?? "nil"
+                    minisLogger.info("🔄SESSION AIChatView.onAppear WAITING for in-flight load session=\(logSid)")
                     Task {
                         // Wait for the in-flight load to complete (poll at short intervals)
                         for _ in 0..<20 {
@@ -1434,7 +1436,8 @@ struct AIChatView: View {
                         }
                         // If messages are still empty after the load completed, retry
                         if vm.messages.isEmpty && !vm.isLoadingSession {
-                            minisLogger.warning("🔄SESSION AIChatView.onAppear RETRY load — messages still empty after in-flight load for \(sessionId)")
+                            let logSid = sessionId ?? "nil"
+                            minisLogger.warning("🔄SESSION AIChatView.onAppear RETRY load — messages still empty after in-flight load for \(logSid)")
                             await vm.loadSession()
                         }
                     }
@@ -1444,7 +1447,8 @@ struct AIChatView: View {
                     let cachedCount = vm.messages.count
                     let busyStr = String(cachedBusy)
                     let countStr = String(cachedCount)
-                    minisLogger.info("🔄SESSION AIChatView.onAppear REUSING cached vm for \(sessionId) isProcessing=\(busyStr) msgs=\(countStr)")
+                    let logSid = sessionId ?? "nil"
+                    minisLogger.info("🔄SESSION AIChatView.onAppear REUSING cached vm for \(logSid) isProcessing=\(busyStr) msgs=\(countStr)")
                     // Remount minis for this session (in case another session took over)
                     vm.mountMinis(for: sessionId)
                     // While the user was off this view, an iCloud / LAN
@@ -1469,7 +1473,8 @@ struct AIChatView: View {
                     let totalStr = String(format: "%.1f", totalElapsed)
                     let mountStr = String(format: "%.1f", mountElapsed)
                     let msgCount = vm.messages.count
-                    minisLogger.info("[SessionLoad] \(sessionId) — REUSE: \(totalStr)ms [mount: \(mountStr) | msgs: \(msgCount)]")
+                    let logSid = sessionId ?? "nil"
+                    minisLogger.info("[SessionLoad] \(logSid) — REUSE: \(totalStr)ms [mount: \(mountStr) | msgs: \(msgCount)]")
                 }
             } else {
                 minisLogger.info("🔄SESSION AIChatView.onAppear nil sessionId — draft mode")
