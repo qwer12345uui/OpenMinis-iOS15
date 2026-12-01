@@ -418,7 +418,7 @@ struct AIChatView: View {
     @State private var providerImportResult: String?
     /// [T-multi-select-share] The open share picker (long-press "Share…" or "…" → Share…).
     @State var shareRequest: ChatShareRequest?
-    @State private var selectedPhotoItems: [PhotosPickerItem] = []
+    @State var selectedPhotoItems: [PhotosPickerItem] = []
     @State var attachmentGridHeight: CGFloat = 0
     @State var transcriptHeight: CGFloat = 0
     /// Tracks how much of recognizedText has already been appended to inputText.

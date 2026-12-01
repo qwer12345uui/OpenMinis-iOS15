@@ -1,5 +1,8 @@
 import Foundation
 import SwiftUI
+import Photos
+import PhotosUI
+import UniformTypeIdentifiers
 
 // Extracted from AIChatView.onAppear to give this logic its own type-check
 // context. The original onAppear closure grew large enough that the Swift
