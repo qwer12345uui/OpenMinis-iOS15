@@ -98,4 +98,84 @@ extension AIChatView {
             }
         }
     }
+
+    @MainActor
+    func handleAppear(cached: CachedViewModel) {
+        wireComposerActions()
+        // [OpenMinis#433] Back on screen with a page popped off it: this
+        // new chat is in use again, so no other new chat may take it.
+        ViewModelCache.shared.unparkNewChat(vm)
+        // [T-always-on] This is the chat on screen now.
+        AlwaysOnController.shared.chatAppeared(key: vm.sessionId ?? vm.draftId)
+        let sinceInit = (CFAbsoluteTimeGetCurrent() - AIChatViewModel.onAppearTimestamp) * 1000
+        let sinceStr = String(format: "%.0f", sinceInit)
+        let isNew = cached.isNew
+        let msgCount = vm.messages.count
+        let msg = String(format: "[SessionLoad] onAppear T+%@ms isNew=%@ msgs=%@", sinceStr, String(describing: isNew), String(describing: msgCount))
+        minisLogger.info(msg)
+        // [T-inputbar-stale-across-reentry] Re-arm the leading-edge seed on
+        // EVERY appear. AIChatView is keyed `.id(sessionId)` in ContentView,
+        // so re-entering the SAME session reuses the same SwiftUI identity
+        // and its @State survives — `inputBarHeight` keeps whatever (possibly
+        // wrong) value it last held, and because `didSeedInputBarHeight` is
+        // still true the synchronous seed never re-fires. If the composer's
+        // geometry doesn't change on re-entry, onGeometryChange emits no new
+        // callback either, so nothing ever reconciles it: a too-tall height
+        // survives indefinitely across re-renders. Clearing the flag makes
+        // the next (guaranteed) geometry callback re-seed authoritatively.
+        didSeedInputBarHeight = false
+        inputBarHeightDebounce?.cancel()
+        inputBarHeightDebounce = nil
+        AppLogger(category: "InputBarLayout").info("inputBarHeight re-arm seed on appear (was \(inputBarHeight))")
+        vm.sessionId = sessionId
+        vm.draftId = draftId
+        vm.remoteDeviceId = remoteDeviceId
+        vm.initialGroupId = initialGroupId
+        // Snapshot total session count once so the New-Chat onboarding
+        // grid only appears for first-time users (no prior sessions).
+        // [T-ios-session-coldload-listsessions-block] Use the bare
+        // COUNT(*) query, NOT listSessions().count — the latter ran 4
+        // un-indexable parts_json LIKE subqueries per session (~0.5s cold
+        // on a 100k-message DB) and, on the serialized ChatStore actor,
+        // head-of-line-blocked the loadSession() dispatched below, which
+        // was the reported ~3s cold-open stall. The comment used to claim
+        // "single SQLite COUNT" — now the code actually does one.
+        if totalSessionCount == nil {
+            Task.detached(priority: .utility) {
+                let count = await ChatStore.shared.sessionCount()
+                await MainActor.run { totalSessionCount = count }
+            }
+        }
+        // [T-minisurl-wrong-active-session] This view (plus the onChange
+        // below) is the ONLY writer of activeSessionId: the global means
+        // "session whose chat UI is frontmost", and relative minis://
+        // resolution depends on it. Background flows (RPC, share, sync)
+        // used to write it from loadSession()/ensureSessionReturningId()
+        // and steal resolution out from under the visible session.
+        if let sessionId { AIChatViewModel.activeSessionId = sessionId }
+        vm.ensureKernelBooted()
+        handleAppearSessionLoad(cached: cached)
+        let sid = sessionId ?? "nil"
+        let bufVer = shareCoordinator.bufferVersion
+        let hasBuf = shareCoordinator.pendingShareBuffer != nil
+        let msg = String(format: "[Share] AIChatView.onAppear: sessionId=%@ bufferVersion=%@ hasBuffer=%@", sid, String(describing: bufVer), String(describing: hasBuf))
+        minisLogger.info(msg)
+        injectPendingShareIfNeeded()
+        injectPendingTransferIfNeeded()
+        isChatViewVisible = true
+        pageLeaveLatch.markAppeared()
+        // [T-crash-breadcrumbs] Which page is on screen - a hash, never the title.
+        let crumbChat = "chat:" + CrashBreadcrumbs.hash8(vm.sessionId ?? vm.draftId ?? "draft")
+        CrashBreadcrumbs.record("page.show", detail: crumbChat)
+        CrashBreadcrumbs.setSlot("page", value: crumbChat)
+        refreshTitlePillSession()
+        // Notify workflow that THIS view is mounted + visible. If
+        // the workflow is waiting for our session id, it will
+        // transition to chatReady — our state observer below picks
+        // that up and flips `showCamera`. Transient draft views
+        // (sessionId=nil) won't match the workflow's target and
+        // are correctly skipped.
+        tryMarkWorkflowChatReady(reason: "onAppear")
+    }
+
 }
